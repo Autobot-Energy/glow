@@ -1,0 +1,14 @@
+{
+  "about": "forge CI (Autobot-Energy/factory ci/README.md): the checks of .github/workflows/autobot.yml, run on forge for every push to autobot and every pull request; and on autobot, once they pass, the macOS arm64 release (autobot-latest) that install.sh installs.",
+  "command": "go mod tidy && git diff --exit-code go.mod go.sum && go vet ./... && go test ./...",
+  "timeoutMin": 20,
+  "release": {
+    "branch": "autobot",
+    "command": "bash .forge-ci/release.sh",
+    "tag": "autobot-latest",
+    "files": ["glow-darwin-arm64.tar.gz", "glow-darwin-arm64.tar.gz.sha256"],
+    "title": "glow autobot-{date}-{sha7}",
+    "notes": "Autobot's glow, autobot-{date}-{sha7}, from {sha7} on the autobot branch, built on forge.\nInstall on a Mac (Apple silicon): curl -fsSL https://raw.githubusercontent.com/Autobot-Energy/glow/autobot/install.sh | sh",
+    "timeoutMin": 20
+  }
+}
