@@ -360,9 +360,17 @@ func executeCLI(cmd *cobra.Command, src *source, w io.Writer) error {
 	}
 
 	content := string(b)
+	var drawings utils.Drawings
 	ext := filepath.Ext(src.URL)
 	if isCode {
 		content = utils.WrapCodeBlock(string(b), ext)
+	} else if !tui && !cmd.Flags().Changed("tui") {
+		// Mermaid diagrams: an image when the terminal shows them, else
+		// box text. The TUI draws them itself.
+		content, drawings, _ = utils.ExpandMermaid(content, utils.MermaidOptions{
+			Images: imageProto != ansi.ImageProtocolNone,
+			Width:  max(0, int(width)-4), //nolint:gosec
+		})
 	}
 
 	out, err := r.Render(content)
@@ -370,7 +378,7 @@ func executeCLI(cmd *cobra.Command, src *source, w io.Writer) error {
 		return fmt.Errorf("unable to render markdown: %w", err)
 	}
 
-	out = utils.ApplyTextSizing(out)
+	out = drawings.Splice(utils.ApplyTextSizing(out))
 
 	// display
 	switch {

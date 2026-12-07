@@ -102,6 +102,9 @@ type (
 		// width is the viewport width the content was rendered for, so a
 		// render that a resize has made stale can be dropped.
 		width int
+		// mermaidPending reports diagrams drawn as box text while their
+		// images aren't rendered yet.
+		mermaidPending bool
 	}
 	// remoteImagesLoadedMsg is sent when the second rendering pass, which
 	// loads the document's remote images, finishes. token identifies the
@@ -112,6 +115,12 @@ type (
 		token    int
 	}
 	reloadMsg struct{}
+	// mermaidImagesMsg is sent when mermaid-cli has rendered the images of
+	// the document's diagrams, which were drawn as box text until then.
+	mermaidImagesMsg struct {
+		body string
+		err  error
+	}
 )
 
 type pagerState int
@@ -159,6 +168,17 @@ type pagerModel struct {
 	sentGraphics       map[string]bool
 
 	watcher *fsnotify.Watcher
+
+	// mermaidSource shows the source of the document's mermaid diagrams
+	// instead of drawing them; the m key toggles it. mermaidRendering is
+	// the document body whose diagram images mermaid-cli is rendering.
+	mermaidSource    bool
+	mermaidRendering string
+
+	// reloadedFrom is where the reader was when the document was loaded
+	// again, e.g. because its file changed; the new content is shown from
+	// the same place.
+	reloadedFrom *readingPosition
 }
 
 func newPagerModel(common *commonModel) pagerModel {
@@ -193,7 +213,29 @@ func (m *pagerModel) setSize(w, h int) {
 }
 
 func (m *pagerModel) setContent(s string) {
+	from := m.reloadedFrom
+	m.reloadedFrom = nil
 	m.viewport.SetContent(s)
+	if from != nil {
+		m.viewport.SetYOffset(remapTop(from.lines, plainLines(s), from.top, m.viewport.Height()))
+	}
+}
+
+// reload loads the document again, to be shown from where the reader is now.
+func (m *pagerModel) reload() tea.Cmd {
+	if m.reloadedFrom == nil {
+		m.reloadedFrom = &readingPosition{
+			lines: plainLines(m.viewport.GetContent()),
+			top:   m.viewport.YOffset(),
+			body:  m.currentDocument.Body,
+		}
+	}
+	return loadLocalMarkdown(&m.currentDocument)
+}
+
+// body is the document's Markdown as it is rendered, without front matter.
+func (m pagerModel) body() string {
+	return string(utils.RemoveFrontmatter([]byte(m.currentDocument.Body)))
 }
 
 // setDocument sets the document to display. A different document starts
@@ -319,10 +361,27 @@ func (m pagerModel) update(msg tea.Msg) (pagerModel, tea.Cmd) {
 			cmds = append(cmds, m.showStatusMessage(pagerStatusMessage{"Copied contents", false}))
 
 		case "r":
-			return m, loadLocalMarkdown(&m.currentDocument)
+			return m, m.reload()
 
 		case "?":
 			m.toggleHelp()
+
+		case "m":
+			if len(utils.MermaidBlocks(m.body())) == 0 {
+				break
+			}
+			m.mermaidSource = !m.mermaidSource
+			note := "Showing diagrams"
+			if m.mermaidSource {
+				note = "Showing diagram source"
+			}
+			m.reloadedFrom = &readingPosition{
+				lines: plainLines(m.viewport.GetContent()),
+				top:   m.viewport.YOffset(),
+				body:  m.currentDocument.Body,
+			}
+			return m, tea.Batch(renderWithGlamour(m, m.body()),
+				m.showStatusMessage(pagerStatusMessage{note, false}))
 		}
 
 	// Glow has rendered the content
@@ -344,10 +403,36 @@ func (m pagerModel) update(msg tea.Msg) (pagerModel, tea.Cmd) {
 				loadRemoteImagesCmd(m, msg.body, m.remoteImagesPass))
 		}
 
+		if from := m.reloadedFrom; from != nil && from.body != m.currentDocument.Body {
+			cmds = append(cmds, m.showStatusMessage(pagerStatusMessage{
+				"Updated " + time.Now().Format("15:04:05"), false,
+			}))
+		}
+
+		if msg.mermaidPending && m.mermaidRendering != msg.body {
+			// Diagrams are drawn as box text until mermaid-cli has
+			// rendered their images.
+			m.mermaidRendering = msg.body
+			cmds = append(cmds, renderMermaidImagesCmd(msg.body))
+		}
+
 		if cmd := m.showContent(msg.content, msg.graphics); cmd != nil {
 			return m, tea.Batch(append(cmds, cmd)...)
 		}
 		cmds = append(cmds, m.watchFile)
+
+	case mermaidImagesMsg:
+		if msg.err != nil {
+			log.Error("rendering mermaid diagrams", "error", msg.err)
+		}
+		if msg.body != m.body() || m.mermaidRendering != msg.body {
+			return m, nil
+		}
+		m.mermaidRendering = ""
+		if msg.err != nil {
+			return m, m.showStatusMessage(pagerStatusMessage{"Diagrams as text: " + msg.err.Error(), true})
+		}
+		return m, renderWithGlamour(m, m.body())
 
 	// The remote images of the current document have been fetched and
 	// rendered; swap in the content that displays them.
@@ -392,20 +477,20 @@ func (m pagerModel) update(msg tea.Msg) (pagerModel, tea.Cmd) {
 
 	// The file was changed on disk and we're reloading it
 	case reloadMsg:
-		return m, loadLocalMarkdown(&m.currentDocument)
+		return m, m.reload()
 
 	// We've finished editing the document, potentially making changes. Let's
 	// retrieve the latest version of the document so that we display
 	// up-to-date contents.
 	case editorFinishedMsg:
-		return m, loadLocalMarkdown(&m.currentDocument)
+		return m, m.reload()
 
 	// We've received terminal dimensions, either for the first time or
 	// after a resize
 	case tea.WindowSizeMsg:
 		// Remote images being fetched for the old size are stale now.
 		m.remoteImagesPass++
-		return m, renderWithGlamour(m, m.currentDocument.Body)
+		return m, renderWithGlamour(m, m.body())
 
 	case statusMessageTimeoutMsg:
 		m.state = pagerStateBrowse
@@ -531,20 +616,33 @@ func (m pagerModel) helpView() (s string) {
 		"c       copy contents",
 		"e       edit this document",
 		"r       reload this document",
+		"m       diagrams/their source",
 		"esc     back to files",
 		"q       quit",
 	}
 
-	s += "\n"
-	s += "k/↑      up                  " + col1[0] + "\n"
-	s += "j/↓      down                " + col1[1] + "\n"
-	s += "b/pgup   page up             " + col1[2] + "\n"
-	s += "f/pgdn   page down           " + col1[3] + "\n"
-	s += "u        ½ page up           " + col1[4] + "\n"
-	s += "d        ½ page down         "
+	col0 := []string{
+		"k/↑      up",
+		"j/↓      down",
+		"b/pgup   page up",
+		"f/pgdn   page down",
+		"u        ½ page up",
+		"d        ½ page down",
+	}
 
-	if len(col1) > 5 {
-		s += col1[5]
+	s += "\n"
+	for i := range max(len(col0), len(col1)) {
+		var left, right string
+		if i < len(col0) {
+			left = col0[i]
+		}
+		if i < len(col1) {
+			right = col1[i]
+		}
+		if i > 0 {
+			s += "\n"
+		}
+		s += left + strings.Repeat(" ", max(0, 29-runewidth.StringWidth(left))) + right
 	}
 
 	s = indent(s, 2)
@@ -584,7 +682,7 @@ func renderWithGlamour(m pagerModel, md string) tea.Cmd {
 // render that leaves the remote images to a follow-up pass.
 func renderContent(m pagerModel, md string, remote, pending bool) tea.Cmd {
 	return func() tea.Msg {
-		s, graphics, err := glamourRender(m, md, remote)
+		s, graphics, mermaidPending, err := glamourRenderDiagrams(m, md, remote)
 		if err != nil {
 			log.Error("error rendering with Glamour", "error", err)
 			return errMsg{err}
@@ -595,7 +693,17 @@ func renderContent(m pagerModel, md string, remote, pending bool) tea.Cmd {
 			body:                md,
 			remoteImagesPending: pending,
 			width:               m.viewport.Width(),
+			mermaidPending:      mermaidPending,
 		}
+	}
+}
+
+// renderMermaidImagesCmd renders the images of a document's diagrams with
+// mermaid-cli, in the background.
+func renderMermaidImagesCmd(body string) tea.Cmd {
+	return func() tea.Msg {
+		_, err := utils.RenderMermaidImages(body)
+		return mermaidImagesMsg{body: body, err: err}
 	}
 }
 
@@ -611,7 +719,7 @@ func remoteImagesEnabled(m pagerModel) bool {
 // newer pass has superseded can be discarded.
 func loadRemoteImagesCmd(m pagerModel, md string, token int) tea.Cmd {
 	return func() tea.Msg {
-		s, graphics, err := glamourRender(m, md, true)
+		s, graphics, _, err := glamourRenderDiagrams(m, md, true)
 		if err != nil {
 			log.Error("error loading remote images", "error", err)
 			return errMsg{err}
@@ -625,6 +733,25 @@ func loadRemoteImagesCmd(m pagerModel, md string, token int) tea.Cmd {
 func glamourImages(m pagerModel) bool {
 	return m.common.cfg.GlamourEnabled && m.common.cfg.Images &&
 		m.common.imageProtocol != glamansi.ImageProtocolNone
+}
+
+// glamourRenderDiagrams renders the document with its mermaid diagrams drawn,
+// unless the pager shows their source: as images, when the terminal shows
+// them and mermaid-cli has rendered them, else as box text. pending reports
+// diagrams whose images aren't rendered yet.
+func glamourRenderDiagrams(m pagerModel, md string, loadRemoteImages bool) (string, []string, bool, error) {
+	var pending bool
+	var drawings utils.Drawings
+	if m.common.cfg.GlamourEnabled && !m.mermaidSource && utils.IsMarkdownFile(m.currentDocument.Note) {
+		width := max(0, min(int(m.common.cfg.GlamourMaxWidth), m.viewport.Width())) //nolint:gosec
+		md, drawings, pending = utils.ExpandMermaid(md, utils.MermaidOptions{
+			Images:     glamourImages(m),
+			CachedOnly: true,
+			Width:      max(0, width-4), // the document's margins
+		})
+	}
+	s, graphics, err := glamourRender(m, md, loadRemoteImages)
+	return drawings.Splice(s), graphics, pending, err
 }
 
 // This is where the magic happens.
@@ -758,7 +885,7 @@ func (m *pagerModel) watchFile() tea.Msg {
 	for {
 		select {
 		case event, ok := <-m.watcher.Events:
-			if !ok || event.Name != m.currentDocument.localPath {
+			if !ok || filepath.Clean(event.Name) != filepath.Clean(m.currentDocument.localPath) {
 				continue
 			}
 
