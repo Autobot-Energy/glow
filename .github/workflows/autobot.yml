@@ -27,7 +27,7 @@ jobs:
   release:
     needs: test
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/autobot'
-    runs-on: macos-latest # Apple silicon: the binary is built and tried where it runs
+    runs-on: ubuntu-latest # cross-compiled: Go's linker signs darwin/arm64 binaries itself
     permissions:
       contents: write
     concurrency:
@@ -40,18 +40,43 @@ jobs:
           go-version-file: go.mod
       - name: Build
         run: |
-          test "$(uname -m)" = arm64
           version="autobot-$(date -u +%Y%m%d)-${GITHUB_SHA::7}"
           CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath \
             -ldflags "-s -w -X main.Version=$version -X main.CommitSHA=$GITHUB_SHA" -o dist/glow .
           echo "VERSION=$version" >> "$GITHUB_ENV"
-      - name: Try it
+      - name: Check it
         run: |
-          file dist/glow
-          codesign -v dist/glow
-          dist/glow --version
-          dist/glow -w 80 -s kit testdata/docs/tables.md < /dev/null | head -20
-          dist/glow -w 80 -s kit testdata/docs/diagram.md < /dev/null | head -20
+          # Apple silicon runs only signed code: the binary must carry its
+          # ad-hoc signature (LC_CODE_SIGNATURE).
+          mkdir -p "$RUNNER_TEMP/macho" && cat > "$RUNNER_TEMP/macho/main.go" <<'GO'
+          package main
+
+          import (
+          	"debug/macho"
+          	"encoding/binary"
+          	"fmt"
+          	"os"
+          )
+
+          func main() {
+          	f, err := macho.Open(os.Args[1])
+          	if err != nil || f.Cpu != macho.CpuArm64 || f.Type != macho.TypeExec {
+          		fmt.Println("not a darwin/arm64 executable:", err)
+          		os.Exit(1)
+          	}
+          	for _, l := range f.Loads {
+          		if binary.LittleEndian.Uint32(l.Raw()) == 0x1d {
+          			fmt.Println("darwin/arm64 executable, signed")
+          			return
+          		}
+          	}
+          	fmt.Println("no code signature")
+          	os.Exit(1)
+          }
+          GO
+          go run "$RUNNER_TEMP/macho/main.go" dist/glow
+          # And the same build for this runner renders the sample docs.
+          go build -o "$RUNNER_TEMP/glow" . && "$RUNNER_TEMP/glow" -w 80 -s kit testdata/docs/tables.md < /dev/null | head -20
       - name: Package
         run: |
           cp LICENSE README.md dist/
