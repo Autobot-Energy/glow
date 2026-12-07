@@ -743,7 +743,7 @@ func glamourRenderDiagrams(m pagerModel, md string, loadRemoteImages bool) (stri
 	var pending bool
 	var drawings utils.Drawings
 	if m.common.cfg.GlamourEnabled && !m.mermaidSource && utils.IsMarkdownFile(m.currentDocument.Note) {
-		width := max(0, min(int(m.common.cfg.GlamourMaxWidth), m.viewport.Width())) //nolint:gosec
+		width := max(0, min(int(m.common.cfg.GlamourMaxWidth), m.viewport.Width()))
 		md, drawings, pending = utils.ExpandMermaid(md, utils.MermaidOptions{
 			Images:     glamourImages(m),
 			CachedOnly: true,

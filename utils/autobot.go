@@ -51,8 +51,11 @@ func LocalLinkRewriter() func(string) string {
 	}
 }
 
+// fileScheme is the URL scheme of local files.
+const fileScheme = "file"
+
 func rewriteLocalLink(link, format string) string {
-	if format == "file" {
+	if format == fileScheme {
 		return link
 	}
 	var path string

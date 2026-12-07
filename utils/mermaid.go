@@ -193,7 +193,7 @@ func ExpandMermaid(md string, opts MermaidOptions) (out string, drawings Drawing
 		if opts.Images {
 			// No alt text: the style would show it as a caption.
 			if path, err := mermaidImage(blk.Source, opts.CachedOnly); err == nil {
-				drawn, ok = "![]("+(&url.URL{Scheme: "file", Path: filepath.ToSlash(path)}).String()+")", true
+				drawn, ok = "![]("+(&url.URL{Scheme: fileScheme, Path: filepath.ToSlash(path)}).String()+")", true
 			} else if errors.Is(err, errNotCached) {
 				pending = true
 			}

@@ -26,18 +26,18 @@ func plainLines(content string) []string {
 	return lines
 }
 
-// remapTop returns the top line, in the new render, for a reader whose top
-// line was top in the old one, with view lines on screen: the top stays the
-// top; the same line if the screen starts the same; else where the first
-// line on screen (then the lines above it) that is unique and found in the
-// new render went, nearest its old place; else the same line number.
-func remapTop(old, new []string, top, view int) int {
-	last := max(0, len(new)-view)
+// remapTop returns the top line in next, the new render, for a reader whose
+// top line was top in old, with view lines on screen: the top stays the top;
+// the same line if the screen starts the same; else where the first line on
+// screen (then the lines above it) that is unique and found in the new
+// render went, nearest its old place; else the same line number.
+func remapTop(old, next []string, top, view int) int {
+	last := max(0, len(next)-view)
 	clamp := func(n int) int { return max(0, min(n, last)) }
 	if top <= 0 {
 		return 0
 	}
-	if k := min(view, 8); top+k <= len(old) && top+k <= len(new) && slices.Equal(old[top:top+k], new[top:top+k]) {
+	if k := min(view, 8); top+k <= len(old) && top+k <= len(next) && slices.Equal(old[top:top+k], next[top:top+k]) {
 		return clamp(top)
 	}
 
@@ -46,7 +46,7 @@ func remapTop(old, new []string, top, view int) int {
 		seen[l]++
 	}
 	where := map[string][]int{}
-	for j, l := range new {
+	for j, l := range next {
 		where[l] = append(where[l], j)
 	}
 	var candidates []int

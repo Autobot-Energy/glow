@@ -370,7 +370,7 @@ func executeCLI(cmd *cobra.Command, src *source, w io.Writer) error {
 		// box text. The TUI draws them itself.
 		content, drawings, _ = utils.ExpandMermaid(content, utils.MermaidOptions{
 			Images: imageProto != ansi.ImageProtocolNone,
-			Width:  max(0, int(width)-4), //nolint:gosec
+			Width:  max(0, int(width)-4),
 		})
 	}
 
