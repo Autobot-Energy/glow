@@ -647,7 +647,8 @@ func glamourRender(m pagerModel, markdown string, loadRemoteImages bool) (string
 		glamour.WithWordWrap(width),
 	}
 
-	if utils.SupportsHyperlinks(os.Environ()) {
+	options = append(options, utils.AutobotOptions()...)
+	if utils.HyperlinksEnabled(os.Environ()) {
 		options = append(options, glamour.WithHyperlinkMode(glamansi.HyperlinkModeInline))
 	}
 

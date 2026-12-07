@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -44,6 +45,7 @@ var (
 	showAllFiles     bool
 	showLineNumbers  bool
 	preserveNewLines bool
+	widthGiven       bool
 	mouse            bool
 	images           bool
 	imageMaxRows     int
@@ -203,6 +205,10 @@ func validateOptions(cmd *cobra.Command) error {
 		style = "notty"
 	}
 
+	// The TUI wraps at the window's width, as it changes, unless a width is
+	// given.
+	widthGiven = cmd.Flags().Changed("width") || viper.InConfig("width")
+
 	// Detect terminal width
 	if !cmd.Flags().Changed("width") { //nolint:nestif
 		if isTerminal && width == 0 {
@@ -321,13 +327,22 @@ func executeCLI(cmd *cobra.Command, src *source, w io.Writer) error {
 		utils.GlamourStyle(style, isCode),
 		glamour.WithWordWrap(int(width)), //nolint:gosec
 		glamour.WithBaseURL(baseURL),
-		glamour.WithPreservedNewLines(),
 	}
-	if utils.SupportsHyperlinks(os.Environ()) {
+	// A paragraph's hard-wrapped source lines are joined and wrapped once,
+	// at the output's width, unless asked to keep them.
+	if preserveNewLines {
+		options = append(options, glamour.WithPreservedNewLines())
+	}
+	options = append(options, utils.AutobotOptions()...)
+	if utils.HyperlinksEnabled(os.Environ()) {
 		options = append(options, glamour.WithHyperlinkMode(ansi.HyperlinkModeInline))
 	}
+	imageProto := ansi.ImageProtocolNone
 	if useImages {
-		if p := imageProtocolForCLI(); p != ansi.ImageProtocolNone {
+		imageProto = imageProtocolForCLI()
+	}
+	if imageProto != ansi.ImageProtocolNone {
+		if p := imageProto; p != ansi.ImageProtocolNone {
 			options = append(options,
 				glamour.WithImageProtocol(p),
 				glamour.WithMaxImageSize(0, imageMaxRows),
@@ -409,6 +424,9 @@ func runTUI(path string, content string) error {
 	cfg.ShowAllFiles = showAllFiles
 	cfg.ShowLineNumbers = showLineNumbers
 	cfg.GlamourMaxWidth = width
+	if !widthGiven {
+		cfg.GlamourMaxWidth = math.MaxUint16
+	}
 	cfg.EnableMouse = mouse
 	cfg.PreserveNewLines = preserveNewLines
 	cfg.Images = viper.GetBool("images")
