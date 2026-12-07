@@ -14,6 +14,48 @@ Render markdown on the CLI, with _pizzazz_!
     <img src="https://github.com/user-attachments/assets/c2246366-f84b-4847-b431-32a61ca07b74" width="800" alt="Glow UI Demo">
 </p>
 
+## Autobot's glow
+
+This is Autobot's fork, on the `autobot` branch: our Markdown viewer, in the
+kit's colours. It keeps upstream's glow and adds, as small commits that rebase
+on upstream's main (with [our glamour](https://github.com/Autobot-Energy/glamour/tree/autobot)):
+
+- **Soft line breaks.** A paragraph's hard-wrapped source lines are one
+  paragraph, wrapped once at the window's width (the pager re-wraps when the
+  window does). Lines starting with `•`, `◦` or `▪` stay on their own line;
+  lists, quotes, tables and code stay as they are.
+- **Tables** are sized from their content and never split a word: a column is
+  at least as wide as its longest word, and short columns stay on one line. A
+  table too wide even then shows one block per row, `Header: value`.
+- **Mermaid diagrams** are drawn: in Ghostty (kitty graphics) as an image that
+  [mermaid-cli](https://github.com/mermaid-js/mermaid-cli) renders in the kit's
+  dark colours, elsewhere as box text. `m` in the pager shows the source.
+- **Links** are real (OSC 8) hyperlinks: web links as they are, local files
+  as `partner://show?path=/absolute/path`, which the partner's Mac opens.
+- **Auto-reload.** The pager re-renders when the file changes and stays where
+  you were reading.
+
+Install it on a Mac with Apple silicon (into `~/.local/bin`, with mermaid-cli
+from npm if it's missing):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Autobot-Energy/glow/autobot/install.sh | sh
+```
+
+Then read a document with `glow -t FILE.md` (the pager), or print it with
+`glow FILE.md`. `testdata/docs` has a document for each of the above.
+
+| Setting | What it does |
+|---|---|
+| `GLOW_MMDC` | the mermaid-cli command, default `mmdc` |
+| `GLOW_LOCAL_LINKS` | the address a local file's link opens, default `partner://show?path={path}`; `file` for `file://` |
+| `GLOW_HYPERLINKS` | `1` or `0` forces hyperlinks on or off, e.g. over ssh |
+| `GLOW_IMAGE_PROTOCOL` | `kitty`, `sixel` or `none`, if detection gets it wrong |
+
+The release, `autobot-latest`, is built by the `autobot` workflow on every
+push to the branch. To update the branch from upstream:
+`git fetch upstream && git rebase upstream/main autobot`.
+
 ## What is it?
 
 Glow is a terminal based markdown reader designed from the ground up to bring

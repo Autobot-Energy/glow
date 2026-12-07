@@ -1,0 +1,74 @@
+# Autobot's glow: test the autobot branch, and release a macOS arm64 binary
+# from it (the moving autobot-latest release), which install.sh installs.
+name: autobot
+
+on:
+  push:
+    branches: [autobot]
+  pull_request:
+    branches: [autobot]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go mod tidy && git diff --exit-code go.mod go.sum
+      - run: go vet ./...
+      - run: go test ./...
+
+  release:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/autobot'
+    runs-on: macos-latest # Apple silicon: the binary is built and tried where it runs
+    permissions:
+      contents: write
+    concurrency:
+      group: autobot-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build
+        run: |
+          test "$(uname -m)" = arm64
+          version="autobot-$(date -u +%Y%m%d)-${GITHUB_SHA::7}"
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath \
+            -ldflags "-s -w -X main.Version=$version -X main.CommitSHA=$GITHUB_SHA" -o dist/glow .
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Try it
+        run: |
+          file dist/glow
+          codesign -v dist/glow
+          dist/glow --version
+          dist/glow -w 80 -s kit testdata/docs/tables.md < /dev/null | head -20
+          dist/glow -w 80 -s kit testdata/docs/diagram.md < /dev/null | head -20
+      - name: Package
+        run: |
+          cp LICENSE README.md dist/
+          tar -czf glow-darwin-arm64.tar.gz -C dist glow LICENSE README.md
+          shasum -a 256 glow-darwin-arm64.tar.gz | tee glow-darwin-arm64.tar.gz.sha256
+      - name: Release autobot-latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git tag -f autobot-latest "$GITHUB_SHA"
+          git push -f origin refs/tags/autobot-latest
+          notes="Autobot's glow, $VERSION, from ${GITHUB_SHA::7} on the autobot branch.
+          Install on a Mac (Apple silicon): curl -fsSL https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/autobot/install.sh | sh"
+          if gh release view autobot-latest > /dev/null 2>&1; then
+            gh release edit autobot-latest --title "glow $VERSION" --notes "$notes" --prerelease=false --latest=false
+            gh release upload autobot-latest glow-darwin-arm64.tar.gz glow-darwin-arm64.tar.gz.sha256 --clobber
+          else
+            gh release create autobot-latest glow-darwin-arm64.tar.gz glow-darwin-arm64.tar.gz.sha256 \
+              --title "glow $VERSION" --notes "$notes" --verify-tag --latest=false
+          fi
