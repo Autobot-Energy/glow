@@ -486,7 +486,7 @@ func init() {
 	rootCmd.PersistentFlags().StringVar(&configFile, "config", "", fmt.Sprintf("config file (default %s)", viper.GetViper().ConfigFileUsed()))
 	rootCmd.Flags().BoolVarP(&pager, "pager", "p", false, "display with pager")
 	rootCmd.Flags().BoolVarP(&tui, "tui", "t", false, "display with tui")
-	rootCmd.Flags().StringVarP(&style, "style", "s", "auto", "style name or JSON path")
+	rootCmd.Flags().StringVarP(&style, "style", "s", utils.KitStyle, "style name or JSON path")
 	rootCmd.Flags().UintVarP(&width, "width", "w", 0, "word-wrap at width (set to 0 to disable)")
 	rootCmd.Flags().BoolVarP(&showAllFiles, "all", "a", false, "show system files and directories (TUI-mode only)")
 	rootCmd.Flags().BoolVarP(&showLineNumbers, "line-numbers", "l", false, "show line numbers (TUI-mode only)")
@@ -509,7 +509,7 @@ func init() {
 	_ = viper.BindPFlag("images", rootCmd.Flags().Lookup("images"))
 	_ = viper.BindPFlag("imageMaxRows", rootCmd.Flags().Lookup("image-max-rows"))
 
-	viper.SetDefault("style", "auto")
+	viper.SetDefault("style", utils.KitStyle)
 	viper.SetDefault("width", 0)
 	viper.SetDefault("all", true)
 	viper.SetDefault("images", true)

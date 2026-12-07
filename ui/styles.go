@@ -76,11 +76,12 @@ func newStyles(isDark bool) Styles {
 	dimGreen := s.adaptive("#72D2B0", "#0B5137")
 
 	// Pager colors
-	mintGreen := s.adaptive("#89F0CB", "#89F0CB")
-	darkGreen := s.adaptive("#1C8760", "#1C8760")
 	lineNumberFg := s.adaptive("#656565", "#7D7D7D")
-	statusBarNoteFg := s.adaptive("#656565", "#7D7D7D")
-	statusBarBg := s.adaptive("#E6E6E6", "#242424")
+	// On a dark background, the pager wears the kit's colours: #292c31
+	// panels, #323f55 highlight.
+	statusBarNoteFg := s.adaptive("#656565", "#aeada6")
+	statusBarBg := s.adaptive("#E6E6E6", "#292c31")
+	kitHighlight := s.adaptive("#DCDCDC", "#323f55")
 
 	// Render-func styles
 	s.dimNormalFg = lipgloss.NewStyle().Foreground(normalDim).Render
@@ -107,7 +108,7 @@ func newStyles(isDark bool) Styles {
 
 	// Pager styles
 	s.statusBarScrollPosStyle = lipgloss.NewStyle().
-		Foreground(s.adaptive("#949494", "#5A5A5A")).
+		Foreground(s.adaptive("#949494", "#86857f")).
 		Background(statusBarBg).
 		Render
 
@@ -118,22 +119,22 @@ func newStyles(isDark bool) Styles {
 
 	s.statusBarHelpStyle = lipgloss.NewStyle().
 		Foreground(statusBarNoteFg).
-		Background(s.adaptive("#DCDCDC", "#323232")).
+		Background(kitHighlight).
 		Render
 
 	s.statusBarMessageStyle = lipgloss.NewStyle().
-		Foreground(mintGreen).
-		Background(darkGreen).
+		Foreground(s.adaptive("#89F0CB", "#eeede9")).
+		Background(s.adaptive("#1C8760", "#323f55")).
 		Render
 
 	s.statusBarMessageScrollPosStyle = lipgloss.NewStyle().
-		Foreground(mintGreen).
-		Background(darkGreen).
+		Foreground(s.adaptive("#89F0CB", "#eeede9")).
+		Background(s.adaptive("#1C8760", "#323f55")).
 		Render
 
 	s.statusBarMessageHelpStyle = lipgloss.NewStyle().
-		Foreground(lipgloss.Color("#B6FFE4")).
-		Background(green).
+		Foreground(s.adaptive("#B6FFE4", "#eeede9")).
+		Background(s.adaptive("#04B575", "#3d4d68")).
 		Render
 
 	s.statusBarSpinnerStyle = lipgloss.NewStyle().
@@ -142,7 +143,7 @@ func newStyles(isDark bool) Styles {
 
 	s.helpViewStyle = lipgloss.NewStyle().
 		Foreground(statusBarNoteFg).
-		Background(s.adaptive("#f2f2f2", "#1B1B1B")).
+		Background(s.adaptive("#f2f2f2", "#292c31")).
 		Render
 
 	s.lineNumberStyle = lipgloss.NewStyle().
@@ -154,8 +155,8 @@ func newStyles(isDark bool) Styles {
 	s.dividerBar = s.darkGrayFg.SetString(" │ ")
 
 	s.logoStyle = lipgloss.NewStyle().
-		Foreground(lipgloss.Color("#ECFD65")).
-		Background(s.fuchsia).
+		Foreground(s.adaptive("#ECFD65", "#eeede9")).
+		Background(s.adaptive("#EE6FF8", "#323f55")).
 		Bold(true)
 
 	s.stashSpinnerStyle = lipgloss.NewStyle().

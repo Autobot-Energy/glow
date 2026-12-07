@@ -91,7 +91,8 @@ func GlamourStyle(style string, isCode bool) glamour.TermRendererOption {
 func styleConfigFor(style string, isCode bool) (ansi.StyleConfig, error) {
 	if !isCode {
 		if style == "auto" {
-			style = styles.DarkStyle
+			// The kit is a dark style, for the kit's dark terminal.
+			style = KitStyle
 		}
 		if cfg, ok := styles.DefaultStyles[style]; ok {
 			return *cfg, nil
@@ -104,14 +105,14 @@ func styleConfigFor(style string, isCode bool) (ansi.StyleConfig, error) {
 	switch style {
 	case "auto":
 		if lipgloss.HasDarkBackground(os.Stdin, os.Stdout) {
-			style = styles.DarkStyle
+			style = KitStyle
 		} else {
 			style = styles.LightStyle
 		}
 	case styles.TokyoNightStyle:
 		style = styles.DraculaStyle
 	case styles.DarkStyle, styles.LightStyle, styles.PinkStyle,
-		styles.NoTTYStyle, styles.DraculaStyle:
+		styles.NoTTYStyle, styles.DraculaStyle, KitStyle:
 	default:
 		return styleConfigFromFile(style)
 	}
