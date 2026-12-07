@@ -205,9 +205,10 @@ func validateOptions(cmd *cobra.Command) error {
 		style = "notty"
 	}
 
-	// The TUI wraps at the window's width, as it changes, unless a width is
-	// given.
-	widthGiven = cmd.Flags().Changed("width") || viper.InConfig("width")
+	// The TUI wraps at the window's width, as it changes, unless -w gives a
+	// width: the config's width is glow's default config, written on the
+	// first run, more often than a choice.
+	widthGiven = cmd.Flags().Changed("width")
 
 	// Detect terminal width
 	if !cmd.Flags().Changed("width") { //nolint:nestif

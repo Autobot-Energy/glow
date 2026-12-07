@@ -54,9 +54,10 @@ const mermaidTheme = `{
   "flowchart": { "htmlLabels": true, "padding": 12 }
 }`
 
-// mermaidPNGScale renders images at twice their CSS size, so they stay sharp
-// on a Retina screen.
-const mermaidPNGScale = "2"
+// mermaidPNGScale renders images at three times their CSS size: glamour
+// draws 20 image pixels a cell, so a diagram's text comes out about as tall
+// as the terminal's, and it stays sharp on a Retina screen.
+const mermaidPNGScale = "3"
 
 // mermaidTimeout bounds one mermaid-cli run, which starts a headless
 // browser.
@@ -190,8 +191,9 @@ func ExpandMermaid(md string, opts MermaidOptions) (out string, drawings Drawing
 		}
 		drawn, ok := "", false
 		if opts.Images {
+			// No alt text: the style would show it as a caption.
 			if path, err := mermaidImage(blk.Source, opts.CachedOnly); err == nil {
-				drawn, ok = "![diagram]("+(&url.URL{Scheme: "file", Path: filepath.ToSlash(path)}).String()+")", true
+				drawn, ok = "![]("+(&url.URL{Scheme: "file", Path: filepath.ToSlash(path)}).String()+")", true
 			} else if errors.Is(err, errNotCached) {
 				pending = true
 			}
